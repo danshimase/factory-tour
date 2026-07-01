@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>工場見学AIアシスタント（プロトタイプ）</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/tabler-icons.min.css">
+<style>
+/* ── デザイントークン（COLLABO AI 準拠） ── */
+:root{
+  --bg:#f0f2f5;
+  --surface:#fff;
+  --surface2:#f4f5f8;
+  --border:#e0e2e8;
+  --tx:#111;
+  --tx2:#3a3c42;
+  --txm:#8a8e9a;
+
+  --gemini-color:#1a73e8; --gemini-bg:#e8f0fe; --gemini-bd:#aecbfa;
+  --claude-color:#5436DA; --claude-bg:#ede9ff; --claude-bd:#c9b8ff;
+  --faci-color:#0a7c59;   --faci-bg:#e6f4ef;   --faci-bd:#8ecfb8;
+
+  --danger:#dc2626; --danger-bg:#fee2e2; --danger-bd:#fca5a5;
+  --warn:#d97706;   --warn-bg:#fffbeb;   --warn-bd:#fde68a;
+  --safe:#16a34a;
+
+  --sh:0 1px 4px rgba(0,0,0,.07),0 2px 12px rgba(0,0,0,.04);
+  --sh2:0 4px 24px rgba(0,0,0,.10);
+
+  --mono:ui-monospace,"SF Mono","Menlo","Consolas",monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{
+  font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans",sans-serif;
+  font-size:14px;color:var(--tx);background:var(--bg);
+  -webkit-text-size-adjust:100%;
+}
+body{
+  max-width:640px;margin:0 auto;
+  padding:env(safe-area-inset-top) 14px calc(env(safe-area-inset-bottom) + 28px);
+}
+
+/* ── ヘッダー ── */
+.hdr{
+  display:flex;align-items:center;gap:10px;
+  padding:14px 4px 12px;
+}
+.hdr-logo{display:flex;align-items:center;gap:8px;min-width:0;}
+.hdr-logo-mark{
+  width:30px;height:30px;border-radius:8px;flex-shrink:0;
+  display:flex;align-items:center;justify-content:center;
+  font-size:16px;color:#fff;
+  background:linear-gradient(135deg,var(--gemini-color),var(--faci-color));
+}
+.hdr-brand{
+  font-size:16px;font-weight:900;letter-spacing:.5px;white-space:nowrap;
+  background:linear-gradient(90deg,var(--gemini-color),var(--faci-color));
+  -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+}
+.hdr-right{margin-left:auto;display:flex;align-items:center;gap:8px;flex-shrink:0;}
+.hdr-time{font-size:11px;color:var(--txm);font-variant-numeric:tabular-nums;}
+
+/* ── pill ── */
+.pill{
+  display:inline-flex;align-items:center;gap:5px;border-radius:20px;
+  padding:3px 10px;font-size:11px;font-weight:700;
+}
+.pill.gray{background:rgba(100,100,120,.08);color:var(--txm);}
+.pill.green{background:var(--faci-bg);border:1px solid var(--faci-bd);color:var(--faci-color);}
+.pill.red{background:var(--danger-bg);border:1px solid var(--danger-bd);color:var(--danger);}
+.live-dot{width:5px;height:5px;border-radius:50%;background:currentColor;
+  animation:blink 2s ease-in-out infinite;}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+
+/* ── カード共通 ── */
+.card{
+  background:var(--surface);border:1px solid var(--border);border-radius:12px;
+  padding:15px;margin-bottom:12px;box-shadow:var(--sh);
+}
+.card-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:13px;
+}
+.card-title{
+  font-size:11px;color:var(--txm);letter-spacing:.08em;text-transform:uppercase;
+  font-weight:700;display:flex;align-items:center;gap:6px;
+}
+.card-title i{font-size:14px;}
+
+/* ── 現在地 計器 ── */
+.coords{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;}
+.coord .k{font-size:10px;color:var(--txm);letter-spacing:.04em;font-weight:700;}
+.coord .v{
+  font-family:var(--mono);font-size:22px;font-weight:600;margin-top:3px;
+  font-variant-numeric:tabular-nums;color:var(--tx2);
+}
+.coord.acc .v{color:var(--warn);}
+.coord.upd .v{font-size:15px;color:var(--txm);}
+
+/* ── 半径スライダー ── */
+.radius-row{margin-top:15px;padding-top:14px;border-top:1px solid var(--border);}
+.radius-label{
+  display:flex;justify-content:space-between;align-items:baseline;
+  font-size:12px;color:var(--txm);margin-bottom:8px;font-weight:700;
+}
+.radius-label b{color:var(--gemini-color);font-family:var(--mono);font-size:16px;}
+input[type=range]{width:100%;accent-color:var(--gemini-color);height:28px;}
+.radius-note{font-size:11px;line-height:1.6;margin-top:6px;color:var(--txm);}
+.radius-note.warn{color:var(--warn);}
+
+/* ── ナビ（方位）カード ── */
+.nav-card{display:none;}
+.nav-body{display:flex;align-items:center;gap:16px;}
+.compass{width:132px;height:132px;flex-shrink:0;}
+.compass text{font-family:-apple-system,"Hiragino Sans",sans-serif;}
+.nav-info{flex:1;min-width:0;}
+.nav-target-label{font-size:10px;color:var(--txm);font-weight:700;letter-spacing:.04em;}
+.nav-target{font-size:17px;font-weight:800;color:var(--tx);margin-top:3px;line-height:1.3;}
+.nav-remain{
+  font-family:var(--mono);font-size:14px;color:var(--txm);margin-top:8px;
+  font-variant-numeric:tabular-nums;
+}
+.nav-remain b{font-size:20px;color:var(--gemini-color);}
+.nav-remain.arrived b{color:var(--faci-color);}
+.nav-hint{font-size:11px;color:var(--txm);line-height:1.55;margin-top:9px;}
+.btn-compass{
+  margin-top:11px;height:36px;width:100%;
+  background:var(--surface2);color:var(--tx2);border:1px solid var(--border);
+}
+.btn-compass:active{background:var(--border);}
+
+/* ── 入力フォーム ── */
+.field-label{
+  display:block;font-size:11px;color:var(--txm);font-weight:700;
+  letter-spacing:.04em;margin:0 0 6px;
+}
+.card input[type=text],.card textarea{
+  width:100%;background:var(--surface2);color:var(--tx);
+  border:1px solid var(--border);border-radius:9px;
+  padding:11px 12px;font-size:16px;font-family:inherit;
+  margin-bottom:13px;line-height:1.5;
+}
+.card textarea{min-height:62px;resize:vertical;}
+.card input:focus,.card textarea:focus{
+  outline:none;border-color:var(--gemini-color);background:var(--surface);
+}
+
+/* ── ボタン ── */
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  border:none;border-radius:9px;font-size:13px;font-weight:700;
+  cursor:pointer;transition:all .15s;
+}
+.btn:disabled{opacity:.4;cursor:not-allowed;}
+.btn i{font-size:15px;}
+.btn-primary{
+  width:100%;height:44px;color:#fff;
+  background:linear-gradient(135deg,var(--gemini-color),var(--faci-color));
+  box-shadow:0 2px 8px rgba(10,124,89,.22);
+}
+.btn-primary:not(:disabled):active{transform:translateY(1px);}
+.btn-secondary{
+  width:100%;height:40px;margin-top:8px;
+  background:var(--surface2);color:var(--tx2);border:1px solid var(--border);
+}
+.btn-secondary:active{background:var(--border);}
+
+/* ── リスト ── */
+.list-head{
+  font-size:11px;color:var(--txm);letter-spacing:.08em;text-transform:uppercase;
+  font-weight:700;margin:6px 4px 10px;display:flex;align-items:center;gap:6px;
+}
+.empty{
+  text-align:center;color:var(--txm);font-size:13px;line-height:1.7;
+  padding:26px 16px;border:1px dashed var(--border);border-radius:12px;
+  background:var(--surface);
+}
+.empty i{font-size:30px;opacity:.4;display:block;margin-bottom:8px;}
+
+.spot{
+  background:var(--surface);border:1px solid var(--border);
+  border-left:4px solid var(--border);border-radius:11px;
+  padding:13px 14px;margin-bottom:10px;box-shadow:var(--sh);
+  transition:border-color .3s,box-shadow .3s;
+}
+.spot.near{
+  border-color:var(--faci-bd);border-left-color:var(--faci-color);
+  background:var(--faci-bg);box-shadow:0 2px 8px rgba(10,124,89,.15);
+}
+.spot-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;}
+.spot-name{font-size:15px;font-weight:800;color:var(--tx);}
+.spot-script{font-size:12px;color:var(--tx2);margin-top:6px;line-height:1.65;}
+.spot-meta{
+  display:flex;align-items:center;gap:9px;margin-top:11px;
+  font-family:var(--mono);font-size:12px;color:var(--txm);
+  font-variant-numeric:tabular-nums;
+}
+.spot-dist b{color:var(--tx2);font-size:15px;}
+.spot.near .spot-dist b{color:var(--faci-color);}
+.spot-remain b{color:var(--gemini-color);font-size:15px;}
+.spot-meta .sub{color:var(--txm);font-size:11px;}
+.badge-near{
+  font-size:10px;font-weight:700;color:var(--faci-color);background:rgba(10,124,89,.13);
+  padding:3px 9px;border-radius:20px;letter-spacing:.04em;
+  display:inline-flex;align-items:center;gap:4px;
+}
+.badge-nearest{
+  font-size:10px;font-weight:700;color:var(--gemini-color);background:var(--gemini-bg);
+  border:1px solid var(--gemini-bd);
+  padding:2px 8px;border-radius:20px;letter-spacing:.04em;
+  display:inline-flex;align-items:center;gap:4px;margin-left:auto;
+}
+.row-btns{display:flex;gap:7px;flex-shrink:0;}
+.icon-btn{
+  width:34px;height:34px;border-radius:8px;display:inline-flex;
+  align-items:center;justify-content:center;cursor:pointer;
+  background:transparent;border:1px solid var(--border);font-size:15px;
+}
+.icon-btn.say{color:var(--gemini-color);}
+.icon-btn.del{color:var(--danger);border-color:var(--danger-bd);}
+.icon-btn:active{background:var(--surface2);}
+
+/* ── 圏内フラッシュ ── */
+#flash{
+  position:fixed;inset:0;background:var(--faci-color);opacity:0;
+  pointer-events:none;transition:opacity .25s;z-index:50;
+}
+#flash.on{opacity:.15;}
+</style>
+</head>
+<body>
+<div id="flash"></div>
+
+<!-- ヘッダー -->
+<div class="hdr">
+  <div class="hdr-logo">
+    <div class="hdr-logo-mark"><i class="ti ti-building-factory-2"></i></div>
+    <span class="hdr-brand">工場見学AI</span>
+  </div>
+  <div class="hdr-right">
+    <span class="pill gray" id="status">
+      <span class="live-dot" id="statusDot" style="display:none;"></span>
+      <span id="statusText">測位待ち</span>
+    </span>
+    <span class="hdr-time" id="hdrTime">--:--</span>
+  </div>
+</div>
+
+<!-- 現在地 計器 -->
+<section class="card">
+  <div class="card-head">
+    <span class="card-title"><i class="ti ti-current-location"></i>現在地</span>
+  </div>
+  <div class="coords">
+    <div class="coord"><div class="k">緯度 LAT</div><div class="v" id="lat">--.------</div></div>
+    <div class="coord"><div class="k">経度 LON</div><div class="v" id="lon">--.------</div></div>
+    <div class="coord acc"><div class="k">精度 ±</div><div class="v" id="acc">-- m</div></div>
+    <div class="coord upd"><div class="k">更新 UPDATED</div><div class="v" id="upd">--:--:--</div></div>
+  </div>
+
+  <div class="radius-row">
+    <div class="radius-label">反応する半径<b><span id="radiusVal">15</span> m</b></div>
+    <input type="range" id="radius" min="1" max="50" step="1" value="15">
+    <div class="radius-note" id="radiusNote"></div>
+  </div>
+</section>
+
+<!-- ナビ（一番近い地点への方位） -->
+<section class="card nav-card" id="navCard">
+  <div class="card-head">
+    <span class="card-title"><i class="ti ti-compass"></i>ナビ — 一番近い地点</span>
+    <span class="pill gray" id="navMode">北が上</span>
+  </div>
+  <div class="nav-body">
+    <svg class="compass" id="compass" viewBox="0 0 160 160" xmlns="http://www.w3.org/2000/svg">
+      <!-- 方位盤（回転する） -->
+      <g id="navDial">
+        <circle cx="80" cy="80" r="62" fill="var(--surface2)" stroke="var(--border)" stroke-width="2"/>
+        <text x="80" y="30" text-anchor="middle" font-size="13" font-weight="800" fill="var(--danger)">N</text>
+        <text x="132" y="85" text-anchor="middle" font-size="12" font-weight="700" fill="var(--txm)">E</text>
+        <text x="80" y="139" text-anchor="middle" font-size="12" font-weight="700" fill="var(--txm)">S</text>
+        <text x="28" y="85" text-anchor="middle" font-size="12" font-weight="700" fill="var(--txm)">W</text>
+      </g>
+      <!-- 針（目標方向を指す・回転する） -->
+      <g id="navNeedle">
+        <polygon points="80,34 91,90 80,81 69,90" fill="var(--gemini-color)"/>
+        <polygon points="80,126 91,90 80,99 69,90" fill="var(--border)"/>
+      </g>
+      <circle cx="80" cy="80" r="6" fill="#fff" stroke="var(--gemini-color)" stroke-width="2"/>
+    </svg>
+    <div class="nav-info">
+      <div class="nav-target-label">目的地</div>
+      <div class="nav-target" id="navTarget">—</div>
+      <div class="nav-remain" id="navRemain">測位待ち</div>
+      <div class="nav-hint" id="navHint"></div>
+    </div>
+  </div>
+  <button class="btn btn-compass" id="enableCompass">
+    <i class="ti ti-compass"></i>方位を有効にする（コンパス許可）
+  </button>
+</section>
+
+<!-- 地点追加 -->
+<section class="card">
+  <div class="card-head">
+    <span class="card-title"><i class="ti ti-map-pin-plus"></i>地点を追加</span>
+  </div>
+  <label class="field-label" for="spotName">地点名</label>
+  <input type="text" id="spotName" placeholder="例：第1組立ライン">
+  <label class="field-label" for="spotScript">この地点で話すセリフ</label>
+  <textarea id="spotScript" placeholder="例：ここは自動車ドアを組み立てるラインです。1分間に3台のペースで…"></textarea>
+  <button class="btn btn-primary" id="addBtn" disabled>
+    <i class="ti ti-map-pin"></i>現在地をこの地点として登録
+  </button>
+  <button class="btn btn-secondary" id="testVoice">
+    <i class="ti ti-volume"></i>音声テスト（読み上げ確認）
+  </button>
+</section>
+
+<!-- 登録地点リスト -->
+<div class="list-head"><i class="ti ti-list"></i>登録地点（<span id="count">0</span>）・近い順</div>
+<div id="list"></div>
+
+<script>
+"use strict";
+
+/* ===== 状態 ===== */
+var STORE_KEY = "factory_tour_spots_v1";
+var RADIUS_KEY = "factory_tour_radius_v1";
+var spots = loadSpots();          // {id, name, script, lat, lon, triggered}
+var current = null;               // {lat, lon, acc}
+var radiusM = loadRadius();
+var compassEnabled = false;       // コンパス購読中か
+var compassHeading = null;        // 端末が向いている方位（度・真北基準・時計回り）
+
+/* ===== 要素参照 ===== */
+var $ = function(id){ return document.getElementById(id); };
+var latEl = $("lat"), lonEl = $("lon"), accEl = $("acc"), updEl = $("upd");
+var statusEl = $("status"), statusTextEl = $("statusText"), statusDotEl = $("statusDot");
+var nameEl = $("spotName"), scriptEl = $("spotScript"), addBtn = $("addBtn");
+var listEl = $("list"), countEl = $("count");
+var radiusEl = $("radius"), radiusValEl = $("radiusVal"), radiusNoteEl = $("radiusNote");
+var flashEl = $("flash"), hdrTimeEl = $("hdrTime");
+var navCard = $("navCard"), navMode = $("navMode"), navTarget = $("navTarget");
+var navRemain = $("navRemain"), navHint = $("navHint");
+var navDial = $("navDial"), navNeedle = $("navNeedle"), enableCompassBtn = $("enableCompass");
+
+/* ===== ヘッダー時計 ===== */
+function tickClock(){
+  var n = new Date();
+  hdrTimeEl.textContent = pad2(n.getHours()) + ":" + pad2(n.getMinutes());
+}
+tickClock();
+setInterval(tickClock, 1000);
+
+/* ===== 半径スライダー ===== */
+radiusEl.value = radiusM;
+updateRadiusUI();
+radiusEl.addEventListener("input", function(){
+  radiusM = parseInt(radiusEl.value, 10);
+  updateRadiusUI();
+  saveRadius();
+  renderList();
+  updateNav();
+});
+function updateRadiusUI(){
+  radiusValEl.textContent = radiusM;
+  var note, isWarn = false;
+  if (radiusM <= 3) {
+    note = "1〜3m：スマホGPSの精度（通常±5〜30m）より狭く、実機ではほぼ反応しません。挙動確認用。";
+    isWarn = true;
+  } else if (radiusM <= 10) {
+    note = "狭め：精度が良い屋外向き。建物際・屋内では反応しにくいことがあります。";
+  } else {
+    note = "推奨レンジ：GPS誤差を吸収して安定して反応します。";
+  }
+  radiusNoteEl.textContent = note;
+  radiusNoteEl.className = "radius-note" + (isWarn ? " warn" : "");
+}
+
+/* ===== 位置監視 ===== */
+if (!("geolocation" in navigator)) {
+  setStatus("err", "非対応端末");
+} else {
+  navigator.geolocation.watchPosition(onPosition, onPositionError, {
+    enableHighAccuracy: true,
+    maximumAge: 0,
+    timeout: 15000
+  });
+}
+
+function onPosition(pos){
+  current = {
+    lat: pos.coords.latitude,
+    lon: pos.coords.longitude,
+    acc: pos.coords.accuracy
+  };
+  latEl.textContent = current.lat.toFixed(6);
+  lonEl.textContent = current.lon.toFixed(6);
+  accEl.textContent = Math.round(current.acc) + " m";
+  updEl.textContent = timeStr(new Date());
+  setStatus("live", "測位中");
+  addBtn.disabled = false;
+  checkProximity();
+  renderList();
+  updateNav();
+}
+
+function onPositionError(err){
+  var msg = "測位エラー";
+  if (err.code === 1) msg = "位置情報 拒否";
+  else if (err.code === 2) msg = "測位不可";
+  else if (err.code === 3) msg = "タイムアウト";
+  setStatus("err", msg);
+}
+
+function setStatus(kind, text){
+  var cls = "pill gray";
+  if (kind === "live") cls = "pill green";
+  else if (kind === "err") cls = "pill red";
+  statusEl.className = cls;
+  statusDotEl.style.display = (kind === "live") ? "inline-block" : "none";
+  statusTextEl.textContent = text;
+}
+
+/* ===== 近接判定＋読み上げ ===== */
+function checkProximity(){
+  if (!current) return;
+  for (var i = 0; i < spots.length; i++){
+    var s = spots[i];
+    var d = distanceM(current.lat, current.lon, s.lat, s.lon);
+    if (d <= radiusM && !s.triggered){
+      s.triggered = true;
+      saveSpots();
+      onEnterSpot(s);
+    } else if (d > radiusM * 2 && s.triggered){
+      // 半径の2倍まで離れたら再進入で再発火できるようリセット（ヒステリシス）
+      s.triggered = false;
+      saveSpots();
+    }
+  }
+}
+
+function onEnterSpot(s){
+  flash();
+  speak(s.script || (s.name + " に到着しました。"));
+}
+
+function flash(){
+  flashEl.classList.add("on");
+  setTimeout(function(){ flashEl.classList.remove("on"); }, 350);
+}
+
+/* ===== 音声合成（iOS Safari対応） ===== */
+function speak(text){
+  if (!("speechSynthesis" in window)) return;
+  try {
+    window.speechSynthesis.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = "ja-JP";
+    u.rate = 1.0;
+    window.speechSynthesis.speak(u);
+  } catch (e) { /* 読み上げ失敗は無視 */ }
+}
+
+/* ===== コンパス（端末の向き） ===== */
+enableCompassBtn.addEventListener("click", function(){
+  // iOS 13+ は許可が必要。それ以外は直接購読を試みる。
+  if (typeof DeviceOrientationEvent !== "undefined" &&
+      typeof DeviceOrientationEvent.requestPermission === "function"){
+    DeviceOrientationEvent.requestPermission().then(function(res){
+      if (res === "granted"){ startCompass(); }
+      else { navHint.textContent = "コンパスが許可されませんでした。北が上モードで表示します。"; }
+    }).catch(function(){
+      navHint.textContent = "コンパスを開始できませんでした。北が上モードで表示します。";
+    });
+  } else {
+    startCompass();
+  }
+});
+
+function startCompass(){
+  window.addEventListener("deviceorientation", onOrient);
+  compassEnabled = true;
+  enableCompassBtn.style.display = "none";
+  updateNav();
+}
+
+function onOrient(e){
+  var h = null;
+  if (typeof e.webkitCompassHeading === "number" && !isNaN(e.webkitCompassHeading)){
+    // iOS Safari：真北基準・時計回りの方位
+    h = e.webkitCompassHeading;
+  } else if (typeof e.alpha === "number" && !isNaN(e.alpha)){
+    // フォールバック（精度は端末依存）
+    h = 360 - e.alpha;
+  }
+  if (h !== null){
+    compassHeading = ((h % 360) + 360) % 360;
+    updateNav();
+  }
+}
+
+/* ===== ナビ描画 ===== */
+function updateNav(){
+  // 地点が無ければカードを隠す
+  if (spots.length === 0){
+    navCard.style.display = "none";
+    return;
+  }
+  navCard.style.display = "block";
+
+  // 有効化ボタンの表示（購読前のみ）
+  enableCompassBtn.style.display = compassEnabled ? "none" : "flex";
+
+  if (!current){
+    navTarget.textContent = "—";
+    navRemain.textContent = "測位待ち";
+    navRemain.className = "nav-remain";
+    navHint.textContent = "";
+    return;
+  }
+
+  // 一番近い地点を探す
+  var nearest = null, nd = Infinity;
+  for (var i = 0; i < spots.length; i++){
+    var d = distanceM(current.lat, current.lon, spots[i].lat, spots[i].lon);
+    if (d < nd){ nd = d; nearest = spots[i]; }
+  }
+
+  navTarget.textContent = nearest.name;
+
+  if (nd <= radiusM){
+    navRemain.innerHTML = "<b>到着</b>（圏内）";
+    navRemain.className = "nav-remain arrived";
+  } else {
+    navRemain.innerHTML = "あと <b>" + Math.round(nd - radiusM) + "</b> m";
+    navRemain.className = "nav-remain";
+  }
+
+  // 目標への方位角（真北基準・時計回り）
+  var b = bearing(current.lat, current.lon, nearest.lat, nearest.lon);
+
+  var dialRot, needleRot;
+  if (compassEnabled && compassHeading !== null){
+    // 端末コンパスモード：画面上＝端末の正面
+    dialRot = -compassHeading;
+    needleRot = b - compassHeading;
+    navMode.className = "pill green";
+    navMode.textContent = "端末コンパス";
+    navHint.textContent = "矢印が指す方向へ進んでください。";
+  } else {
+    // 北が上モード
+    dialRot = 0;
+    needleRot = b;
+    navMode.className = "pill gray";
+    navMode.textContent = "北が上";
+    navHint.textContent = "端末の上を北に向けると矢印が実方向を指します。";
+  }
+
+  navDial.setAttribute("transform", "rotate(" + dialRot.toFixed(1) + " 80 80)");
+  navNeedle.setAttribute("transform", "rotate(" + needleRot.toFixed(1) + " 80 80)");
+}
+
+/* ===== 地点の追加・削除 ===== */
+addBtn.addEventListener("click", function(){
+  if (!current) return;
+  var name = nameEl.value.trim();
+  var script = scriptEl.value.trim();
+  if (!name){ nameEl.focus(); return; }
+  spots.push({
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2,6),
+    name: name,
+    script: script,
+    lat: current.lat,
+    lon: current.lon,
+    triggered: true   // 登録直後は既に圏内なので、離れてから戻るまで発火させない
+  });
+  saveSpots();
+  nameEl.value = "";
+  scriptEl.value = "";
+  renderList();
+  updateNav();
+});
+
+function deleteSpot(id){
+  spots = spots.filter(function(s){ return s.id !== id; });
+  saveSpots();
+  renderList();
+  updateNav();
+}
+
+/* ===== 描画（近い順に並べ替え） ===== */
+function renderList(){
+  countEl.textContent = spots.length;
+  if (spots.length === 0){
+    listEl.innerHTML =
+      '<div class="empty"><i class="ti ti-map-pin-off"></i>' +
+      'まだ地点がありません。<br>読み上げさせたい場所に立って「現在地をこの地点として登録」してください。</div>';
+    return;
+  }
+  // 表示用に近い順へ（保存順＝登録順は変えない）
+  var view = spots.slice();
+  if (current){
+    view.sort(function(a, b){
+      return distanceM(current.lat, current.lon, a.lat, a.lon) -
+             distanceM(current.lat, current.lon, b.lat, b.lon);
+    });
+  }
+  listEl.innerHTML = "";
+  for (var i = 0; i < view.length; i++){
+    listEl.appendChild(spotNode(view[i], i === 0 && current));
+  }
+}
+
+function spotNode(s, isNearest){
+  var d = current ? distanceM(current.lat, current.lon, s.lat, s.lon) : null;
+  var near = (d !== null && d <= radiusM);
+
+  var wrap = document.createElement("div");
+  wrap.className = "spot" + (near ? " near" : "");
+
+  var top = document.createElement("div");
+  top.className = "spot-top";
+
+  var textWrap = document.createElement("div");
+  textWrap.style.minWidth = "0";
+  var nameH = document.createElement("div");
+  nameH.className = "spot-name";
+  nameH.textContent = s.name;
+  textWrap.appendChild(nameH);
+  if (s.script){
+    var sc = document.createElement("div");
+    sc.className = "spot-script";
+    sc.textContent = s.script;
+    textWrap.appendChild(sc);
+  }
+  top.appendChild(textWrap);
+
+  var btns = document.createElement("div");
+  btns.className = "row-btns";
+
+  var sayBtn = document.createElement("button");
+  sayBtn.className = "icon-btn say";
+  sayBtn.setAttribute("aria-label", "試聴");
+  sayBtn.innerHTML = '<i class="ti ti-volume"></i>';
+  sayBtn.addEventListener("click", function(){ speak(s.script || (s.name + " に到着しました。")); });
+
+  var delBtn = document.createElement("button");
+  delBtn.className = "icon-btn del";
+  delBtn.setAttribute("aria-label", "削除");
+  delBtn.innerHTML = '<i class="ti ti-trash"></i>';
+  delBtn.addEventListener("click", function(){ deleteSpot(s.id); });
+
+  btns.appendChild(sayBtn);
+  btns.appendChild(delBtn);
+  top.appendChild(btns);
+  wrap.appendChild(top);
+
+  var meta = document.createElement("div");
+  meta.className = "spot-meta";
+  var dist = document.createElement("span");
+  if (d === null){
+    dist.className = "spot-dist";
+    dist.innerHTML = "距離 <b>--</b> m";
+  } else if (near){
+    dist.className = "spot-dist";
+    dist.innerHTML = "距離 <b>" + formatDist(d) + "</b>";
+  } else {
+    var remain = d - radiusM;
+    dist.className = "spot-remain";
+    dist.innerHTML = "あと <b>" + Math.round(remain) + "</b> m で圏内 " +
+      "<span class=\"sub\">（距離 " + formatDist(d) + "）</span>";
+  }
+  meta.appendChild(dist);
+
+  if (near){
+    var badge = document.createElement("span");
+    badge.className = "badge-near";
+    badge.innerHTML = '<i class="ti ti-check"></i>圏内';
+    meta.appendChild(badge);
+  } else if (isNearest){
+    var nb = document.createElement("span");
+    nb.className = "badge-nearest";
+    nb.innerHTML = '<i class="ti ti-arrow-up"></i>最寄り';
+    meta.appendChild(nb);
+  }
+  wrap.appendChild(meta);
+
+  return wrap;
+}
+
+/* ===== 音声テスト ===== */
+$("testVoice").addEventListener("click", function(){
+  speak("音声テストです。工場見学へようこそ。");
+});
+
+/* ===== ユーティリティ ===== */
+// 2点間の距離をメートルで返す（Haversine）
+function distanceM(lat1, lon1, lat2, lon2){
+  var R = 6371000;
+  var toRad = Math.PI / 180;
+  var dLat = (lat2 - lat1) * toRad;
+  var dLon = (lon2 - lon1) * toRad;
+  var a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+          Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) *
+          Math.sin(dLon/2) * Math.sin(dLon/2);
+  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+// 現在地から目標への方位角（度・真北基準・時計回り 0=北,90=東）
+function bearing(lat1, lon1, lat2, lon2){
+  var toRad = Math.PI / 180;
+  var p1 = lat1 * toRad, p2 = lat2 * toRad;
+  var dl = (lon2 - lon1) * toRad;
+  var y = Math.sin(dl) * Math.cos(p2);
+  var x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+  var deg = Math.atan2(y, x) / toRad;
+  return (deg + 360) % 360;
+}
+
+function formatDist(m){
+  if (m < 1000) return Math.round(m) + " m";
+  return (m / 1000).toFixed(2) + " km";
+}
+
+function pad2(n){ return (n < 10 ? "0" : "") + n; }
+function timeStr(dt){
+  return pad2(dt.getHours()) + ":" + pad2(dt.getMinutes()) + ":" + pad2(dt.getSeconds());
+}
+
+/* ===== 永続化 ===== */
+function loadSpots(){
+  try {
+    var raw = localStorage.getItem(STORE_KEY);
+    if (!raw) return [];
+    var arr = JSON.parse(raw);
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) { return []; }
+}
+function saveSpots(){
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(spots)); } catch (e) {}
+}
+function loadRadius(){
+  try {
+    var v = parseInt(localStorage.getItem(RADIUS_KEY), 10);
+    return (v >= 1 && v <= 50) ? v : 15;
+  } catch (e) { return 15; }
+}
+function saveRadius(){
+  try { localStorage.setItem(RADIUS_KEY, String(radiusM)); } catch (e) {}
+}
+
+/* ===== 初期描画 ===== */
+renderList();
+updateNav();
+</script>
+</body>
+</html>
